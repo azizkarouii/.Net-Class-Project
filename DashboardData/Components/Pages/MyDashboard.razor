@@ -6,36 +6,26 @@
 @inject ISensorService SensorService
 @inject NavigationManager NavManager
 
-<div class="row mb-4">
+<div class="row g-3 mb-4">
     <div class="col-md-4">
-        <div class="card text-white bg-primary">
-            <div class="card-body">
-                <h5 class="card-title">Total Sensors</h5>
-                <h2>@TotalSensors</h2>
-            </div>
-        </div>
+        <KpiCard Title="Total Sensors" Value="@TotalSensors.ToString()" BackgroundColorClass="bg-primary" IconClass="bi-box-seam" />
     </div>
     <div class="col-md-4">
-        <div class="card text-white bg-success">
-            <div class="card-body">
-                <h5 class="card-title">Global Average</h5>
-                <h2>@Average.ToString("F1") °C</h2> 
-            </div>
-        </div>
+        <KpiCard Title="Moyenne Globale" Value="@($"{Average:F1} °C")" BackgroundColorClass="bg-success" IconClass="bi-bullseye" />
     </div>
     <div class="col-md-4">
-        <div class="card text-white bg-danger">
-            <div class="card-body">
-                <h5 class="card-title">Max Value</h5>
-                <h2>@MaxValue.ToString("F1") °C</h2> 
-            </div>
-        </div>
+        <KpiCard Title="Alerte Max" Value="@($"{MaxValue:F1} °C")" BackgroundColorClass="bg-danger" IconClass="bi-exclamation-triangle-fill" />
     </div>
 </div>
 
-<button class="btn btn-secondary mb-3" @onclick="LoadAll">Toutes les sondes</button>
-<button class="btn btn-danger mb-3" @onclick="LoadCritical">Alertes (> 30.0)</button>
-<a href="/edit-sensor" class="btn btn-success mb-3 ms-2">+ Nouveau Capteur</a>
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <button class="btn btn-outline-secondary" @onclick="ToggleView">
+        <i class="bi bi-arrow-left-right"></i> Changer de Vue
+    </button>
+    <button class="btn btn-secondary" @onclick="LoadAll">Toutes les sondes</button>
+    <button class="btn btn-danger" @onclick="LoadCritical">Alertes (> 30.0)</button>
+    <a href="/edit-sensor" class="btn btn-success">+ Nouveau Capteur</a>
+</div>
 
 @if (Sensors == null)
 {
@@ -43,30 +33,21 @@
 }
 else
 {
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th>Sensor</th>
-                <th>Location</th>
-                <th>Current Value</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
+    @if (ShowAsCards)
+    {
+        <div class="row g-3 mt-2">
             @foreach (var sensor in Sensors)
             {
-                <tr>
-                    <td>@sensor.Name</td>
-                    <td>@(sensor.Location?.Name ?? "Undefined")</td>
-                    <td>@sensor.Value</td>
-                    <td>
-                        <a href="/edit-sensor/@sensor.Id" class="btn btn-sm btn-outline-primary">Éditer</a>
-                        <button class="btn btn-sm btn-outline-danger ms-2" @onclick="() => DeleteSensor(sensor.Id)">Supprimer</button>
-                    </td>
-                </tr>
+                <div class="col-md-4">
+                    <SensorCard Sensor="sensor" />
+                </div>
             }
-        </tbody>
-    </table>
+        </div>
+    }
+    else
+    {
+        <SensorTable Sensors="Sensors" OnDeleteClicked="DeleteSensor" />
+    }
 }
 
 @code {
@@ -75,6 +56,7 @@ else
     private int TotalSensors;
     private double Average;
     private double MaxValue ;
+    private bool ShowAsCards = false;
 
     protected override async Task OnInitializedAsync()
     {
@@ -92,6 +74,11 @@ else
     private async Task LoadCritical()
     {
         Sensors = await SensorService.GetCriticalSensorsAsync(30.0);
+    }
+
+    private void ToggleView()
+    {
+        ShowAsCards = !ShowAsCards;
     }
 
     private async Task DeleteSensor(int id)
