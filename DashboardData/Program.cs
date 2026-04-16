@@ -2,6 +2,7 @@ using DashboardData.Components;
 using DashboardData.Data;
 using DashboardData.Models;
 using DashboardData.Services;
+using Radzen;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddRadzenComponents();
 
 //===== Configure Entity Framework Core with SQLite ======
 

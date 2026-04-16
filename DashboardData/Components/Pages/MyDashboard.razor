@@ -27,6 +27,62 @@
     <a href="/edit-sensor" class="btn btn-success">+ Nouveau Capteur</a>
 </div>
 
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-bar-chart-fill text-primary"></i> Températures Moyennes</h5>
+            </div>
+            <div class="card-body">
+                <RadzenChart SeriesClick="@OnChartClick">
+                    <RadzenColumnSeries Data="@LocationStats" CategoryProperty="LocationName" ValueProperty="AverageValue" Title="Moyenne" Fill="#0d6efd" />
+                    <RadzenValueAxis Formatter="@FormatTemperature" />
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-speedometer2 text-danger"></i> Valeur Max Détectée</h5>
+            </div>
+            <div class="card-body text-center d-flex flex-column justify-content-center">
+                <RadzenRadialGauge Style="width: 100%; height: 250px;">
+                    <RadzenRadialGaugeScale StartAngle="0" EndAngle="360" Step="20">
+                        <RadzenRadialGaugeScalePointer Value="@MaxValue" Length="0.6" ShowValue="true" />
+                        <RadzenRadialGaugeScaleRange From="0" To="40" Fill="green" />
+                        <RadzenRadialGaugeScaleRange From="40" To="70" Fill="orange" />
+                        <RadzenRadialGaugeScaleRange From="70" To="100" Fill="red" />
+                    </RadzenRadialGaugeScale>
+                </RadzenRadialGauge>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-pie-chart-fill text-primary"></i> Répartition des capteurs par lieu</h5>
+            </div>
+            <div class="card-body">
+                <RadzenChart ColorScheme="ColorScheme.Palette">
+                    <RadzenDonutSeries Data="@CountStats" CategoryProperty="LocationName" ValueProperty="Count" Fills="@DonutFills" Strokes="@DonutFills" StrokeWidth="1">
+                        <TitleTemplate>
+                            <div class="rz-donut-content">
+                                <div>Total</div>
+                                <div>@TotalSensors</div>
+                            </div>
+                        </TitleTemplate>
+                    </RadzenDonutSeries>
+                </RadzenChart>
+            </div>
+        </div>
+    </div>
+</div>
+
 @if (Sensors == null)
 {
     <p>Loading...</p>
@@ -36,7 +92,7 @@ else
     @if (ShowAsCards)
     {
         <div class="row g-3 mt-2">
-            @foreach (var sensor in Sensors)
+            @foreach (var sensor in FilteredSensors)
             {
                 <div class="col-md-4">
                     <SensorCard Sensor="sensor" />
@@ -46,21 +102,27 @@ else
     }
     else
     {
-        <SensorTable Sensors="Sensors" OnDeleteClicked="DeleteSensor" />
+        <SensorTable Sensors="FilteredSensors" OnDeleteClicked="DeleteSensor" />
     }
 }
 
 @code {
     private List<SensorData> Sensors;
+    private List<LocationStat> LocationStats = new();
+    private List<LocationCountStat> CountStats = new();
+    private readonly string[] DonutFills = new[] { "#0d6efd", "#20c997", "#ffc107", "#dc3545", "#6f42c1", "#fd7e14" };
 
     private int TotalSensors;
     private double Average;
     private double MaxValue ;
     private bool ShowAsCards = false;
+    private string? SelectedLocationFilter = null;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadAll();
+        LocationStats = await SensorService.GetAverageValueByLocationAsync();
+        CountStats = await SensorService.GetSensorCountByLocationAsync();
     }
 
     private async Task LoadAll()
@@ -75,6 +137,23 @@ else
     {
         Sensors = await SensorService.GetCriticalSensorsAsync(30.0);
     }
+
+    private void OnChartClick(SeriesClickEventArgs args)
+    {
+        string clickedLocation = args.Category?.ToString();
+
+        if (SelectedLocationFilter == clickedLocation)
+            SelectedLocationFilter = null;
+        else
+            SelectedLocationFilter = clickedLocation;
+    }
+
+    private List<SensorData> FilteredSensors => SelectedLocationFilter == null
+        ? Sensors ?? new List<SensorData>()
+        : Sensors.Where(s => s.Location?.Name == SelectedLocationFilter).ToList();
+
+    private string FormatTemperature(object value)
+        => $"{Math.Round(Convert.ToDouble(value), 1)} °C";
 
     private void ToggleView()
     {
