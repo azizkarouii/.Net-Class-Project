@@ -8,6 +8,7 @@ namespace DashboardData.Services
         Task<List<LocationStat>> GetAverageValueByLocationAsync();
         Task<List<LocationCountStat>> GetSensorCountByLocationAsync();
         Task<List<SensorData>> GetCriticalSensorsAsync(double threshold);
+        Task<List<SensorData>> SearchSensorsAsync(string? locationName, string? searchText, bool showCriticalOnly);
         Task<int> GetTotalCountAsync();
         Task<double> GetAverageValueAsync();
         Task<double> GetMaxValueAsync();

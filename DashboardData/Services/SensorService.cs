@@ -69,6 +69,30 @@ namespace DashboardData.Services
                 .ToListAsync();                  
         }
 
+        public async Task<List<SensorData>> SearchSensorsAsync(string? locationName, string? searchText, bool showCriticalOnly)
+        {
+            IQueryable<SensorData> query = _dbContext.Sensors
+                .Include(s => s.Location)
+                .AsQueryable();
+
+            if (!string.IsNullOrEmpty(locationName))
+            {
+                query = query.Where(s => s.Location.Name == locationName);
+            }
+
+            if (!string.IsNullOrWhiteSpace(searchText))
+            {
+                query = query.Where(s => s.Name.Contains(searchText));
+            }
+
+            if (showCriticalOnly)
+            {
+                query = query.Where(s => s.Value > 30.0);
+            }
+
+            return await query.ToListAsync();
+        }
+
         public async Task<double> GetAverageValueAsync()
         {
             if (!await _dbContext.Sensors.AnyAsync()) return 0;

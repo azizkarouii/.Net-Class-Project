@@ -5,7 +5,13 @@
         <tr>
             <th>Nom</th>
             <th>Lieu</th>
-            <th>Valeur</th>
+            <th>
+                <button type="button"
+                        class="btn btn-link p-0 text-white text-decoration-none"
+                        @onclick="TriggerSort">
+                    Valeur <i class="bi bi-arrow-down-up ms-1"></i>
+                </button>
+            </th>
             <th>Actions</th>
         </tr>
     </thead>
@@ -45,8 +51,16 @@
     [Parameter]
     public EventCallback<int> OnDeleteClicked { get; set; }
 
+    [Parameter]
+    public EventCallback OnSortRequested { get; set; }
+
     private async Task TriggerDelete(int id)
     {
         await OnDeleteClicked.InvokeAsync(id);
+    }
+
+    private async Task TriggerSort()
+    {
+        await OnSortRequested.InvokeAsync();
     }
 }

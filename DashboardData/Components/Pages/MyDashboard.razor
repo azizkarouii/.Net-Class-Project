@@ -1,5 +1,8 @@
 ﻿@using DashboardData.Models
 @using DashboardData.Services
+@using DashboardData.Components.UI
+@using Radzen
+@using Radzen.Blazor
 @page "/dashboard"
 @rendermode InteractiveServer
 @attribute [StreamRendering]
@@ -83,31 +86,49 @@
     </div>
 </div>
 
-@if (Sensors == null)
+<div class="row mb-3 g-3 align-items-center">
+    <div class="col-md-6">
+        <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+            <input type="text"
+                   value="@SearchText"
+                   @oninput="HandleSearchChanged"
+                   class="form-control"
+                   placeholder="Rechercher par nom de capteur..." />
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="form-check ms-md-3">
+            <input class="form-check-input"
+                   type="checkbox"
+                   checked="@ShowCriticalOnly"
+                   @onchange="HandleCriticalChanged"
+                   id="criticalOnlyFilter" />
+            <label class="form-check-label" for="criticalOnlyFilter">
+                Afficher alertes (&gt; 30.0)
+            </label>
+        </div>
+    </div>
+</div>
+
+@if (ShowAsCards)
 {
-    <p>Loading...</p>
+    <div class="row g-3 mt-2">
+        @foreach (var sensor in FilteredSensors)
+        {
+            <div class="col-md-4">
+                <SensorCard Sensor="sensor" />
+            </div>
+        }
+    </div>
 }
 else
 {
-    @if (ShowAsCards)
-    {
-        <div class="row g-3 mt-2">
-            @foreach (var sensor in FilteredSensors)
-            {
-                <div class="col-md-4">
-                    <SensorCard Sensor="sensor" />
-                </div>
-            }
-        </div>
-    }
-    else
-    {
-        <SensorTable Sensors="FilteredSensors" OnDeleteClicked="DeleteSensor" />
-    }
+    <SensorTable Sensors="FilteredSensors" OnDeleteClicked="DeleteSensor" OnSortRequested="HandleSortRequested" />
 }
 
 @code {
-    private List<SensorData> Sensors;
+    private List<SensorData> FilteredSensors = new();
     private List<LocationStat> LocationStats = new();
     private List<LocationCountStat> CountStats = new();
     private readonly string[] DonutFills = new[] { "#0d6efd", "#20c997", "#ffc107", "#dc3545", "#6f42c1", "#fd7e14" };
@@ -116,18 +137,33 @@ else
     private double Average;
     private double MaxValue ;
     private bool ShowAsCards = false;
+    private string SearchText = "";
     private string? SelectedLocationFilter = null;
+    private bool ShowCriticalOnly = false;
+    private bool SortDescending = false;
+    private bool IsSortActive = false;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadAll();
+        await ExecuteSearch();
+        await RefreshKpisAsync();
         LocationStats = await SensorService.GetAverageValueByLocationAsync();
         CountStats = await SensorService.GetSensorCountByLocationAsync();
     }
 
     private async Task LoadAll()
     {
-        Sensors = await SensorService.GetSensorsAsync();
+        SelectedLocationFilter = null;
+        SearchText = "";
+        ShowCriticalOnly = false;
+        IsSortActive = false;
+        SortDescending = false;
+        await ExecuteSearch();
+        await RefreshKpisAsync();
+    }
+
+    private async Task RefreshKpisAsync()
+    {
         TotalSensors = await SensorService.GetTotalCountAsync();
         Average = await SensorService.GetAverageValueAsync();
         MaxValue = await SensorService.GetMaxValueAsync();
@@ -135,10 +171,11 @@ else
 
     private async Task LoadCritical()
     {
-        Sensors = await SensorService.GetCriticalSensorsAsync(30.0);
+        ShowCriticalOnly = true;
+        await ExecuteSearch();
     }
 
-    private void OnChartClick(SeriesClickEventArgs args)
+    private async Task OnChartClick(SeriesClickEventArgs args)
     {
         string clickedLocation = args.Category?.ToString();
 
@@ -146,11 +183,53 @@ else
             SelectedLocationFilter = null;
         else
             SelectedLocationFilter = clickedLocation;
+
+        await ExecuteSearch();
     }
 
-    private List<SensorData> FilteredSensors => SelectedLocationFilter == null
-        ? Sensors ?? new List<SensorData>()
-        : Sensors.Where(s => s.Location?.Name == SelectedLocationFilter).ToList();
+    private async Task ExecuteSearch()
+    {
+        FilteredSensors = await SensorService.SearchSensorsAsync(SelectedLocationFilter, SearchText, ShowCriticalOnly);
+
+        if (IsSortActive)
+        {
+            FilteredSensors = SortDescending
+                ? FilteredSensors.OrderByDescending(s => s.Value).ToList()
+                : FilteredSensors.OrderBy(s => s.Value).ToList();
+        }
+    }
+
+    private async Task HandleSearchChanged(ChangeEventArgs args)
+    {
+        SearchText = args.Value?.ToString() ?? string.Empty;
+        await ExecuteSearch();
+    }
+
+    private async Task HandleCriticalChanged(ChangeEventArgs args)
+    {
+        ShowCriticalOnly = args.Value is bool checkedValue
+            ? checkedValue
+            : bool.TryParse(args.Value?.ToString(), out var parsedValue) && parsedValue;
+
+        await ExecuteSearch();
+    }
+
+    private async Task HandleSortRequested()
+    {
+        IsSortActive = true;
+        SortDescending = !SortDescending;
+
+        if (SortDescending)
+        {
+            FilteredSensors = FilteredSensors.OrderByDescending(s => s.Value).ToList();
+        }
+        else
+        {
+            FilteredSensors = FilteredSensors.OrderBy(s => s.Value).ToList();
+        }
+
+        await Task.CompletedTask;
+    }
 
     private string FormatTemperature(object value)
         => $"{Math.Round(Convert.ToDouble(value), 1)} °C";
@@ -163,6 +242,7 @@ else
     private async Task DeleteSensor(int id)
     {
         await SensorService.DeleteSensorAsync(id);
-        await LoadAll();
+        await ExecuteSearch();
+        await RefreshKpisAsync();
     }
 }
