@@ -27,7 +27,11 @@
     </button>
     <button class="btn btn-secondary" @onclick="LoadAll">Toutes les sondes</button>
     <button class="btn btn-danger" @onclick="LoadCritical">Alertes (> 30.0)</button>
-    <a href="/edit-sensor" class="btn btn-success">+ Nouveau Capteur</a>
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <a href="/edit-sensor" class="btn btn-success">+ Nouveau Capteur</a>
+        </Authorized>
+    </AuthorizeView>
 </div>
 
 <div class="row mb-4">

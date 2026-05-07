@@ -2,8 +2,11 @@ using DashboardData.Components;
 using DashboardData.Data;
 using DashboardData.Models;
 using DashboardData.Services;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Components.Authorization;
 using Radzen;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +14,18 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddAuthorization();
+
+builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
+{
+    options.Password.RequireDigit = false;
+    options.Password.RequiredLength = 6;
+    options.Password.RequireNonAlphanumeric = false;
+    options.Password.RequireUppercase = false;
+})
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddDefaultTokenProviders();
 
 //===== Configure Entity Framework Core with SQLite ======
 
@@ -32,6 +47,35 @@ using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider; // Get the service provider for the current scope, which allows us to resolve services that are registered with the dependency injection system
     var dbContext = services.GetRequiredService<AppDbContext>();  // Resolve the AppDbContext from the service provider, which will be used to interact with the database
+    dbContext.Database.Migrate();
+
+    var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
+    var userManager = services.GetRequiredService<UserManager<IdentityUser>>();
+
+    if (!await roleManager.RoleExistsAsync("Admin"))
+    {
+        await roleManager.CreateAsync(new IdentityRole("Admin"));
+    }
+
+    var adminEmail = "admin@data.com";
+    var adminUser = await userManager.FindByEmailAsync(adminEmail);
+
+    if (adminUser == null)
+    {
+        adminUser = new IdentityUser
+        {
+            UserName = adminEmail,
+            Email = adminEmail,
+            EmailConfirmed = true
+        };
+
+        var creationResult = await userManager.CreateAsync(adminUser, "Admin123!");
+
+        if (creationResult.Succeeded)
+        {
+            await userManager.AddToRoleAsync(adminUser, "Admin");
+        }
+    }
 
     if (! dbContext.Sensors.Any())
     {
@@ -84,11 +128,36 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// --- AUTHENTICATION ENDPOINTS (Outside WebSocket) ---
+
+app.MapPost("/api/auth/login", async (
+    [FromServices] SignInManager<IdentityUser> signInManager,
+    [FromForm] string email,
+    [FromForm] string password) =>
+{
+    var result = await signInManager.PasswordSignInAsync(email, password, isPersistent: false, lockoutOnFailure: false);
+
+    if (result.Succeeded)
+    {
+        return Results.Redirect("/dashboard");
+    }
+
+    return Results.Redirect("/login?error=Invalid+credentials");
+}).DisableAntiforgery();
+
+app.MapPost("/api/auth/logout", async ([FromServices] SignInManager<IdentityUser> signInManager) =>
+{
+    await signInManager.SignOutAsync();
+    return Results.Redirect("/");
+}).DisableAntiforgery();
 
 app.Run();
